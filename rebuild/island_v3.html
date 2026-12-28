@@ -37,7 +37,8 @@
     <p>v3 七島地標與主題資訊：點選島嶼查看主題資訊卡，再開啟對應網站。</p>
     <div class="hint">操作：左鍵拖曳旋轉、滾輪縮放、右鍵平移；點選島嶼或標籤查看資訊卡，再按卡片按鈕開啟網站。</div>
   </section>
-  <aside class="info-card" id="infoCard" aria-live="polite"><button id="closeInfo" aria-label="關閉資訊卡" style="float:right">✕</button><h2 id="infoTitle"></h2><div class="topic" id="infoTopic"></div><p id="infoDescription"></p><div class="info-actions"><a id="openSite" href="#" target="_blank" rel="noopener noreferrer">開啟主題網站 ↗</a><button id="closeInfoBottom" type="button">返回島嶼</button></div></aside>\n  <div class="status">v3 · 七島地標互動場景</div>
+  <aside class="info-card" id="infoCard" aria-live="polite"><button id="closeInfo" aria-label="關閉資訊卡" style="float:right">✕</button><h2 id="infoTitle"></h2><div class="topic" id="infoTopic"></div><p id="infoDescription"></p><div class="info-actions"><a id="openSite" href="#" target="_blank" rel="noopener noreferrer">開啟主題網站 ↗</a><button id="closeInfoBottom" type="button">返回島嶼</button></div></aside>
+  <div class="status">v3 · 七島地標互動場景</div>
   <div id="error" role="alert"></div>
   <script type="module">
     import * as THREE from 'three';
@@ -93,7 +94,8 @@
       // v2：七座獨立島嶼，具有不同尺寸、高度與地形輪廓。
       const trunkMat = new THREE.MeshStandardMaterial({ color:0x795238, roughness:1 });
       const leafMat = new THREE.MeshStandardMaterial({ color:0x176b50, roughness:0.9 });
-      let activeIslandUrl='';\n      function addIslandLabel(name, x, y, z) {
+      let activeIslandUrl='';
+      function addIslandLabel(name, x, y, z, topic, description) {
         const canvas = document.createElement('canvas');
         canvas.width=512; canvas.height=128;
         const ctx=canvas.getContext('2d');
@@ -103,7 +105,7 @@
         ctx.fillStyle='#effcff'; ctx.fillText(name,256,65);
         const texture=new THREE.CanvasTexture(canvas); texture.colorSpace=THREE.SRGBColorSpace;
         const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthTest:false}));
-        sprite.position.set(x,y,z); sprite.scale.set(5.2,1.3,1); sprite.userData.url=activeIslandUrl; scene.add(sprite);
+        sprite.position.set(x,y,z); sprite.scale.set(5.2,1.3,1); sprite.userData.url=activeIslandUrl; sprite.userData.name=name; sprite.userData.topic=topic; sprite.userData.description=description; scene.add(sprite);
       }
       function addTreeTo(group,x,z,groundY,scale=1) {
         const tree=new THREE.Group();
@@ -132,7 +134,8 @@
         const beacon=new THREE.Mesh(new THREE.CylinderGeometry(.07,.11,.85,8),accent);beacon.position.set(r*.65,.85,-r*.58);group.add(beacon);
         const glow=new THREE.Mesh(new THREE.SphereGeometry(.16,12,8),new THREE.MeshBasicMaterial({color:0xffe8a5}));glow.position.set(r*.65,1.32,-r*.58);group.add(glow);
       }
-\n      const islandSpecs=[
+
+      const islandSpecs=[
         {name:'我的首頁',topic:'個人首頁',url:'https://randyhat.github.io/https-randyhat.github.io-chen-nianzu-profile-/#home',x:0,z:0,r:5.2,h:1.05,color:0x4c9b62,shape:[1,1,1],trees:7},
         {name:'金管會',topic:'金融監理',url:'https://www.fsc.gov.tw/ch/index.jsp',x:12,z:-3,r:3.7,h:1.55,color:0x5b9f65,shape:[1.1,.72,.9],trees:5},
         {name:'台灣銀行',topic:'匯率資訊',url:'https://rate.bot.com.tw/xrt?Lang=zh-TW',x:-12,z:-4,r:3.3,h:.85,color:0x57966b,shape:[.8,.9,1.15],trees:4},
@@ -158,7 +161,8 @@
           const angle=Math.PI*2*t/spec.trees+index*.47, radius=spec.r*.48;
           addTreeTo(island,Math.cos(angle)*radius,Math.sin(angle)*radius,.95+spec.h*.18,.68+(t%3)*.12);
         }
-        addLandmark(island,index,spec.r,spec.h+2.8);\n        if(index===0){
+        addLandmark(island,index,spec.r,spec.h+2.8);
+        if(index===0){
           const house=new THREE.Group();
           const walls=new THREE.Mesh(new THREE.BoxGeometry(2.2,1.55,1.8),new THREE.MeshStandardMaterial({color:0xf1dfb9,roughness:.9}));
           walls.position.y=2.2; walls.castShadow=true; house.add(walls);
@@ -167,7 +171,8 @@
           const door=new THREE.Mesh(new THREE.BoxGeometry(.42,.85,.06),new THREE.MeshStandardMaterial({color:0x684735}));
           door.position.set(0,1.98,.93); house.add(door); house.position.set(.2,0,-.2); island.add(house);
         }
-        activeIslandUrl=spec.url;\n        addIslandLabel(spec.name,spec.x,.95+spec.h+3.2,spec.z);
+        activeIslandUrl=spec.url;
+        addIslandLabel(spec.name,spec.x,.95+spec.h+3.2,spec.z,spec.topic,island.userData.description);
       });
 
       const clouds = new THREE.Group();
