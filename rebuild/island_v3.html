@@ -15,6 +15,8 @@
     h1{font-size:19px;margin:0 0 8px;letter-spacing:.04em}
     p{font-size:13px;line-height:1.7;color:#b9d3df;margin:0}
     .hint{margin-top:12px;padding-top:10px;border-top:1px solid #8dd7e322;color:#8fc8d7;font-size:12px}
+    .save-scene{margin-top:12px;padding:9px 13px;border:1px solid #80dccc;border-radius:10px;background:#126e70;color:#fff;font:inherit;font-size:12px;cursor:pointer}
+    .save-scene:hover{background:#18888a}
     .status{position:fixed;right:20px;bottom:18px;color:#9dc4d0;font-size:12px;background:#061827b8;padding:8px 12px;border:1px solid #8dd7e322;border-radius:999px}
     .info-card{display:none;position:fixed;right:20px;top:20px;width:min(330px,calc(100vw - 40px));padding:18px;border:1px solid #8dd7e388;border-radius:18px;background:#071b2bf0;box-shadow:0 14px 45px #0008;backdrop-filter:blur(14px);z-index:5}
     .info-card.show{display:block}
@@ -36,6 +38,7 @@
     <h1>七島海域｜3D 動態島</h1>
     <p>v3 七島地標與主題資訊：點選島嶼查看主題資訊卡，再開啟對應網站。</p>
     <div class="hint">操作：左鍵拖曳旋轉、滾輪縮放、右鍵平移；點選島嶼或標籤查看資訊卡，再按卡片按鈕開啟網站。</div>
+    <button class="save-scene" id="saveScene" type="button">儲存自然景觀</button>
   </section>
   <aside class="info-card" id="infoCard" aria-live="polite"><button id="closeInfo" aria-label="關閉資訊卡" style="float:right">✕</button><h2 id="infoTitle"></h2><div class="topic" id="infoTopic"></div><p id="infoDescription"></p><div class="info-actions"><a id="openSite" href="#" target="_blank" rel="noopener noreferrer">開啟主題網站 ↗</a><button id="closeInfoBottom" type="button">返回島嶼</button></div></aside>
   <div class="status">v3 · 七島地標互動場景</div>
@@ -48,6 +51,13 @@
     const errorBox = document.querySelector('#error');
     try {
       const scene = new THREE.Scene();
+      const sceneStorageKey = 'seven-islands-v3-natural-scene';
+      const defaultScenePrefs = { version: 1, natureEnabled: true, birdsEnabled: true, cloudSeed: 20261228 };
+      let scenePrefs = { ...defaultScenePrefs };
+      try {
+        const savedPrefs = JSON.parse(localStorage.getItem(sceneStorageKey) || 'null');
+        if (savedPrefs && savedPrefs.version === 1) scenePrefs = { ...defaultScenePrefs, ...savedPrefs };
+      } catch (storageError) { console.warn('讀取自然景觀設定失敗，改用預設場景。', storageError); }
       scene.background = new THREE.Color('#8bc6d8');
       scene.fog = new THREE.Fog('#8bc6d8', 55, 150);
 
@@ -175,19 +185,73 @@
         addIslandLabel(spec.name,spec.x,.95+spec.h+3.2,spec.z,spec.topic,island.userData.description);
       });
 
+      // 自然景物使用固定種子，重新整理後仍會重建相同的雲朵配置。
+      let randomSeed = scenePrefs.cloudSeed >>> 0;
+      function seededRandom() {
+        randomSeed = (randomSeed * 1664525 + 1013904223) >>> 0;
+        return randomSeed / 4294967296;
+      }
       const clouds = new THREE.Group();
       const cloudMat = new THREE.MeshStandardMaterial({color:0xffffff,roughness:1});
-      for(let i=0;i<7;i++){
-        const c = new THREE.Group();
-        for(let j=0;j<4;j++){
-          const puff = new THREE.Mesh(new THREE.SphereGeometry(.65+Math.random()*.28,14,10),cloudMat);
-          puff.position.set((j-1.5)*.65,Math.random()*.22,Math.random()*.22);
-          c.add(puff);
+      if (scenePrefs.natureEnabled) {
+        for(let i=0;i<7;i++){
+          const c = new THREE.Group();
+          for(let j=0;j<4;j++){
+            const puff = new THREE.Mesh(new THREE.SphereGeometry(.65+seededRandom()*.28,14,10),cloudMat);
+            puff.position.set((j-1.5)*.65,seededRandom()*.22,seededRandom()*.22);
+            c.add(puff);
+          }
+          c.position.set(-24+i*8,12+(i%3)*1.4,-20-(i%2)*8);
+          clouds.add(c);
         }
-        c.position.set(-24+i*8,12+(i%3)*1.4,-20-(i%2)*8);
-        clouds.add(c);
       }
       scene.add(clouds);
+
+      // 一群小鳥沿著天空中的橢圓軌道持續盤旋，並以翅膀擺動增加動態感。
+      const birds = [];
+      const birdMat = new THREE.MeshStandardMaterial({color:0x183746,roughness:.8});
+      function makeBird(scale, phase, orbitRadius, height) {
+        const bird = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.SphereGeometry(.16*scale,10,8),birdMat);
+        body.scale.set(1.5,.55,.65);
+        bird.add(body);
+        const wingGeometry = new THREE.BufferGeometry();
+        wingGeometry.setAttribute('position', new THREE.Float32BufferAttribute([
+          0,0,0, -0.72*scale,0.12*scale,-0.12*scale, -0.18*scale,0.05*scale,0.1*scale,
+          0,0,0, 0.72*scale,0.12*scale,-0.12*scale, 0.18*scale,0.05*scale,0.1*scale
+        ],3));
+        wingGeometry.computeVertexNormals();
+        const wingMaterial = new THREE.MeshStandardMaterial({color:0x254c5b,side:THREE.DoubleSide,roughness:.85});
+        const leftWing = new THREE.Mesh(new THREE.BufferGeometry(),wingMaterial);
+        const rightWing = new THREE.Mesh(new THREE.BufferGeometry(),wingMaterial);
+        const leftShape = new THREE.Shape();
+        leftShape.moveTo(0,0); leftShape.lineTo(-.72*scale,.12*scale); leftShape.lineTo(-.18*scale,.05*scale); leftShape.closePath();
+        const rightShape = new THREE.Shape();
+        rightShape.moveTo(0,0); rightShape.lineTo(.72*scale,.12*scale); rightShape.lineTo(.18*scale,.05*scale); rightShape.closePath();
+        leftWing.geometry = new THREE.ShapeGeometry(leftShape);
+        rightWing.geometry = new THREE.ShapeGeometry(rightShape);
+        leftWing.position.z=.02; rightWing.position.z=-.02;
+        bird.add(leftWing,rightWing);
+        scene.add(bird);
+        birds.push({bird,leftWing,rightWing,phase,orbitRadius,height});
+      }
+      if (scenePrefs.natureEnabled && scenePrefs.birdsEnabled) {
+        for (let i=0;i<6;i++) makeBird(.75+(i%3)*.12,i*1.05,23+(i%3)*3,14+(i%2)*1.5);
+      }
+
+      const saveSceneButton = document.querySelector('#saveScene');
+      saveSceneButton.addEventListener('click', () => {
+        try {
+          localStorage.setItem(sceneStorageKey, JSON.stringify(scenePrefs));
+          saveSceneButton.textContent = '已儲存！重新整理仍會保留';
+          setTimeout(() => { saveSceneButton.textContent = '儲存自然景觀'; }, 2600);
+        } catch (storageError) {
+          saveSceneButton.textContent = '儲存失敗：請檢查瀏覽器儲存權限';
+          console.error(storageError);
+        }
+      });
+      // 首次載入也保存預設設定，確保場景重建所需參數有持久紀錄。
+      try { localStorage.setItem(sceneStorageKey, JSON.stringify(scenePrefs)); } catch (storageError) { console.warn('無法保存自然景觀設定。', storageError); }
 
 
 
@@ -220,6 +284,14 @@
         const t = clock.getElapsedTime();
         water.material.color.setHSL(.52 + Math.sin(t*.12)*.012,.72,.34);
         clouds.position.x = Math.sin(t*.025)*2;
+        birds.forEach((flock,i)=>{
+          const a=t*.16+flock.phase;
+          flock.bird.position.set(Math.cos(a)*flock.orbitRadius,flock.height+Math.sin(t*1.8+flock.phase)*.42,Math.sin(a)*flock.orbitRadius*.62);
+          flock.bird.rotation.y=-Math.atan2(Math.cos(a)*.62,-Math.sin(a));
+          const flap=Math.sin(t*8+flock.phase)*.42;
+          flock.leftWing.rotation.y=flap;
+          flock.rightWing.rotation.y=-flap;
+        });
         controls.update();
         renderer.render(scene,camera);
       }
