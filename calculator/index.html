@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827">
+<title>Randyhat｜線上計算機</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#151f32;--key:#26344b;--key2:#34455f;--accent:#55c6b3;--text:#f4f7fb;--muted:#91a0b7}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:22px;background:radial-gradient(circle at 20% 5%,#213b56 0,transparent 36%),linear-gradient(145deg,#0b1220,#101b2c);font-family:Inter,"Noto Sans TC",system-ui,sans-serif;color:var(--text)}
+.wrap{width:min(100%,390px)}.brand{margin:0 0 14px 4px;color:#b5c7d8;font-size:13px;letter-spacing:.12em}.calc{padding:20px;border:1px solid #8aa3bd2c;border-radius:26px;background:#121d2feF;box-shadow:0 25px 70px #0008;backdrop-filter:blur(16px)}
+.display{min-height:120px;padding:16px 8px 20px;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-end;overflow:hidden}.history{height:25px;color:var(--muted);font-size:14px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.screen{width:100%;text-align:right;font-size:clamp(32px,9vw,46px);font-weight:550;letter-spacing:-.04em;white-space:nowrap;overflow-x:auto;scrollbar-width:none}.screen::-webkit-scrollbar{display:none}
+.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.key{height:65px;border:0;border-radius:17px;background:var(--key);color:var(--text);font-size:21px;font-weight:550;cursor:pointer;box-shadow:inset 0 1px #ffffff0c;transition:transform .08s,background .15s}.key:hover{background:var(--key2)}.key:active{transform:scale(.96)}.utility{color:#8fe0d1;background:#203b47}.operator{color:#8fe0d1;background:#203b47}.equal{background:var(--accent);color:#09211f;font-size:25px}.equal:hover{background:#75d9c8}.zero{grid-column:span 2}.foot{margin:14px 4px 0;text-align:center;color:#8192aa;font-size:12px}
+@media(max-width:360px){.calc{padding:14px}.key{height:58px;gap:7px}}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <p class="brand">RANDYHAT · ONLINE CALCULATOR</p>
+  <section class="calc" aria-label="計算機">
+    <div class="display" aria-live="polite">
+      <div class="history" id="history"></div>
+      <div class="screen" id="screen">0</div>
+    </div>
+    <div class="keys">
+      <button class="key utility" data-action="clear">AC</button>
+      <button class="key utility" data-action="delete">⌫</button>
+      <button class="key utility" data-value="%">%</button>
+      <button class="key operator" data-value="÷">÷</button>
+      <button class="key" data-value="7">7</button><button class="key" data-value="8">8</button><button class="key" data-value="9">9</button><button class="key operator" data-value="×">×</button>
+      <button class="key" data-value="4">4</button><button class="key" data-value="5">5</button><button class="key" data-value="6">6</button><button class="key operator" data-value="−">−</button>
+      <button class="key" data-value="1">1</button><button class="key" data-value="2">2</button><button class="key" data-value="3">3</button><button class="key operator" data-value="+">+</button>
+      <button class="key zero" data-value="0">0</button><button class="key" data-value=".">.</button><button class="key equal" data-action="equals">=</button>
+    </div>
+  </section>
+  <p class="foot">支援滑鼠、觸控與鍵盤輸入</p>
+</main>
+<script>
+(()=>{
+ const screen=document.getElementById('screen'),history=document.getElementById('history');
+ let expression='',justSolved=false;
+ const render=()=>{screen.textContent=expression||'0';screen.scrollLeft=screen.scrollWidth};
+ const isOp=c=>['+','−','×','÷'].includes(c);
+ function add(v){
+   if(justSolved&&!isOp(v)&&v!=='%')expression='';
+   justSolved=false;
+   if(v==='.'){
+     const part=expression.split(/[+−×÷]/).pop();
+     if(part.includes('.'))return;
+     if(!part)expression+='0';
+   }
+   if(isOp(v)){
+     if(!expression&&v!=='−')return;
+     if(isOp(expression.slice(-1)))expression=expression.slice(0,-1);
+   }
+   if(v==='%'){
+     if(!/[0-9]$/.test(expression))return;
+   }
+   expression+=v;render();
+ }
+ function tokenize(s){
+   const tokens=[];let i=0;
+   while(i<s.length){
+     const c=s[i];
+     if(c===' ') {i++;continue}
+     if(/[0-9.]/.test(c)){
+       let n='';while(i<s.length&&/[0-9.]/.test(s[i]))n+=s[i++];
+       if((n.match(/\./g)||[]).length>1||n==='.')throw Error('數字格式錯誤');
+       tokens.push(Number(n));continue;
+     }
+     if(isOp(c)||c==='%'){tokens.push(c);i++;continue}
+     throw Error('輸入格式錯誤');
+   }
+   return tokens;
+ }
+ function calculate(){
+   let t=tokenize(expression);if(!t.length) return;
+   if(isOp(t[t.length-1]))t.pop();
+   const values=[],ops=[],prec={'+':1,'−':1,'×':2,'÷':2};
+   let expectNumber=true;
+   for(let i=0;i<t.length;i++){
+     const x=t[i];
+     if(typeof x==='number'){
+       if(!expectNumber)throw Error('格式錯誤');
+       values.push(x);expectNumber=false;
+     }else if(x==='%'){
+       if(expectNumber)throw Error('格式錯誤');
+       values[values.length-1]/=100;
+     }else{
+       if(expectNumber&&x==='−'){values.push(0);expectNumber=false}
+       else if(expectNumber)throw Error('格式錯誤');
+       while(ops.length&&prec[ops[ops.length-1]]>=prec[x])apply();
+       ops.push(x);expectNumber=true;
+     }
+   }
+   if(expectNumber)throw Error('格式錯誤');
+   while(ops.length)apply();
+   const result=values[0];if(!Number.isFinite(result))throw Error('不能除以零');
+   history.textContent=expression+' =';
+   expression=String(Number(result.toPrecision(12)));justSolved=true;render();
+   function apply(){const op=ops.pop(),b=values.pop(),a=values.pop();if(op==='+' )values.push(a+b);if(op==='−')values.push(a-b);if(op==='×')values.push(a*b);if(op==='÷')values.push(a/b)}
+ }
+ function act(action){if(action==='clear'){expression='';history.textContent='';justSolved=false;render()}else if(action==='delete'){expression=expression.slice(0,-1);justSolved=false;render()}else if(action==='equals'){try{calculate()}catch(e){history.textContent=e.message;expression='';justSolved=false;render()}}}
+ document.querySelector('.keys').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.action)act(b.dataset.action);else add(b.dataset.value)});
+ document.addEventListener('keydown',e=>{
+   if(/^[0-9.]$/.test(e.key)){add(e.key);e.preventDefault();return}
+   const map={'+':'+','-':'−','*':'×','/':'÷','%':'%'};
+   if(map[e.key]){add(map[e.key]);e.preventDefault();return}
+   if(e.key==='Enter'||e.key==='='){act('equals');e.preventDefault()}
+   else if(e.key==='Backspace'){act('delete');e.preventDefault()}
+   else if(e.key==='Escape'){act('clear');e.preventDefault()}
+ });
+ render();
+})();
+</script>
+</body>
+</html>
